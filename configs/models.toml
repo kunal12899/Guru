@@ -1,0 +1,52 @@
+# Model roles. Every OpenRouter model id below is a PLACEHOLDER: pick real ids
+# from https://openrouter.ai/models before running anything that calls the API.
+#
+# Rule of thumb from the design: the judge must come from a different model
+# family than the generator, so they don't share the same blind spots.
+
+[openrouter]
+base_url = "https://openrouter.ai/api/v1"
+api_key_env = "OPENROUTER_API_KEY"
+timeout_s = 120
+
+# ---- Data-building roles (called through OpenRouter) ----
+[roles.generator]          # Stage 3: writes Q&A pairs from verses
+provider = "openrouter"
+model = "TODO/large-generator-model"      # PLACEHOLDER
+family = "TODO-family-A"
+temperature = 0.7
+max_tokens = 1200
+
+[roles.judge]              # Stage 4 + RLVR reward: does the cited verse support the answer?
+provider = "openrouter"
+model = "TODO/judge-model-other-family"   # PLACEHOLDER, must differ in family from generator
+family = "TODO-family-B"
+temperature = 0.0
+max_tokens = 400
+
+# ---- The "small team": one 8B base, one LoRA adapter per role ----
+[small_team]
+base_model = "TODO/8b-base-model"          # PLACEHOLDER (an ~8B instruct or base model)
+serve_via = "openai_compatible"           # e.g. a local vLLM server with LoRA adapters loaded
+base_url = "http://localhost:8000/v1"
+
+[small_team.adapters.answerer]
+lora_path = "outputs/lora/answerer"
+[small_team.adapters.citation_finder]
+lora_path = "outputs/lora/citation_finder"
+[small_team.adapters.verifier]
+lora_path = "outputs/lora/verifier"
+
+# ---- Baseline: one big model, same questions, same retrieval context ----
+[roles.big_baseline]
+provider = "openrouter"
+model = "TODO/frontier-model"              # PLACEHOLDER
+family = "TODO-family-C"
+temperature = 0.0
+max_tokens = 800
+
+# Fallback price table (USD per 1M tokens) used only when the API response
+# doesn't report cost. Fill in from the OpenRouter model page.
+[prices."TODO/large-generator-model"]
+input = 0.0
+output = 0.0

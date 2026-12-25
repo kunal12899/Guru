@@ -1,0 +1,40 @@
+# Benchmarks in priority order. `status` says what works today.
+[[benchmarks]]
+name = "gold_heldout"
+loader = "jsonl"
+path = "data/processed/gold_heldout.jsonl"
+role = "main score: questions tied to verse IDs the models never trained on"
+status = "ready once stage 4 produces data"
+
+[[benchmarks]]
+name = "canoncite"
+loader = "hf_canoncite"
+hf_dataset = "pralia-labs/canoncite"
+role = "citation accuracy and abstention, 622 questions"
+status = "loader stub: confirm column names against the dataset card"
+
+[[benchmarks]]
+name = "itihasa_test"
+loader = "hf_itihasa"
+hf_dataset = "rahular/itihasa"
+split = "test"
+role = "Sanskrit to English translation, scored with chrF"
+status = "loader stub"
+
+[[benchmarks]]
+name = "milu"
+loader = "todo"
+role = "broad Indian knowledge"
+status = "todo"
+
+[[benchmarks]]
+name = "indicparam"
+loader = "todo"
+role = "Sanskrit understanding"
+status = "todo"
+
+[[benchmarks]]
+name = "mmlu_subset"
+loader = "todo"
+role = "forgetting check after fine-tuning only"
+status = "todo"

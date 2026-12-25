@@ -1,0 +1,30 @@
+{
+  "work": "Bhagavad Gita",
+  "translator": "fixture-b",
+  "chapters": {
+    "2": {
+      "20": {
+        "text": "न जायते म्रियते वा कदाचि नायं भूत्वा भविता वा न भूय।\nअजो नित्यः शाश्वतोऽयं पुराणो न हन्यते शरीरे ।।",
+        "meaning": "The self is not born, nor does it ever die. Having been, it will not cease to be. It is unborn, eternal and ancient, and is not killed when the body is killed."
+      },
+      "21": {
+        "text": "वेदाविनाशिनं नित्यं य एनमजमव्ययम्।\nकथं स पुरुषः पार्थ कं घातयति हन्ति कम्॥",
+        "meaning": "One who knows the self to be indestructible, eternal, unborn and unchanging, how can that person kill anyone, Partha, or cause anyone to kill?"
+      },
+      "47": {
+        "text": "कर्मण्येवाधिकारस्ते  मा फलेषु कदाचन ।\nमा कर्मफलहेतुर्भूर्मा ते सङ्गोऽस्त्वकर्मणि ॥ ४७ ॥",
+        "meaning": "You have a right to your action, but never to the fruits of action. Let not the fruits be your motive, nor let your attachment be to inaction."
+      },
+      "48": {
+        "text": "योगस्थः कुरु कर्माणि सङ्गं त्यक्त्वा धनञ्जय ।\nसिद्ध्यसिद्ध्योः समो भूत्वा समत्वं योग उच्यते ॥",
+        "meaning": "Perform action established in yoga, Dhananjaya, abandoning attachment and remaining the same in success and failure. Evenness of mind is called yoga."
+      }
+    },
+    "3": {
+      "35": {
+        "text": "श्रेयान्स्वधर्मो विगुणः परधर्मात्स्वनुष्ठितात् ।\nस्वधर्मे निधनं श्रेयः परधर्मो भयावहः ॥",
+        "meaning": "Arjuna asked: by what is a person impelled to commit sin, even against his will, as if driven by force?"
+      }
+    }
+  }
+}

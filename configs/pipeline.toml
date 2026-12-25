@@ -1,0 +1,27 @@
+[align]
+# Sanskrit is compared after normalization (see align/normalize.py).
+sanskrit_exact = 0.98        # >= this counts as the same verse text
+sanskrit_conflict = 0.95     # < this is a real textual conflict -> human queue
+                             # (a single dropped word in a long verse scores ~0.93)
+# Translation agreement, cosine similarity. The default lexical embedder is
+# crude, so these are deliberately loose; retune once you switch to a real
+# embedding model (embedder = "sentence_transformers").
+translation_agree = 0.50
+translation_conflict = 0.20
+embedder = "lexical"          # "lexical" | "sentence_transformers"
+min_sources_for_gold = 2
+
+[generate]
+questions_per_verse = 3
+qtypes = ["recall", "explain", "compare", "unanswerable"]
+
+[verify]
+judge_pass = 0.8              # judge support score needed to keep a Q&A pair
+human_sample_rate = 0.05      # share of passing items still sent to a person
+
+[reward]                      # RLVR reward weights (verify/reward.py)
+citation_valid = 1.0
+judge_support = 1.0
+fabricated_citation_penalty = 2.0
+correct_abstention = 1.0
+wrong_abstention_penalty = 0.5

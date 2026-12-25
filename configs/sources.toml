@@ -1,0 +1,44 @@
+# Every source is normalized to the same VerseRecord by an adapter in
+# src/guru/ingest/. `license` is recorded on every record so the gold set
+# can be filtered by license before anything is published.
+
+# Two tiny hand-made fixtures so stages 1-2 run with no network.
+[[sources]]
+name = "fixture_a"
+adapter = "fixture_a"
+path = "data/fixtures/gita_sample_a.json"
+text = "BG"
+license = "fixture (written for this repo)"
+
+[[sources]]
+name = "fixture_b"
+adapter = "fixture_b"
+path = "data/fixtures/gita_sample_b.json"
+text = "BG"
+license = "fixture (written for this repo)"
+
+# Real sources, disabled until downloaded into data/raw/.
+[[sources]]
+name = "dharmicdata_gita"
+adapter = "dharmicdata_gita"
+path = "data/raw/DharmicData/SrimadBhagvadGita"   # folder of bhagavad_gita_chapter_N.json
+text = "BG"
+license = "ODbL-1.0"
+url = "https://github.com/bhavykhatri/DharmicData"
+enabled = false
+
+[[sources]]
+name = "itihasa"
+adapter = "hf_itihasa"
+hf_dataset = "rahular/itihasa"
+text = "MBH+RAM"
+license = "check dataset card"
+enabled = false
+note = "Sentence pairs without verse IDs: good for translation eval (chrF), not for citation gold."
+
+[[sources]]
+name = "dataspoof_vedas"
+adapter = "hf_csv"
+hf_dataset = "dataspoof/Vedas"
+license = "none stated: pretraining experiments only, never publish derived data"
+enabled = false

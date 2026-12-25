@@ -1,0 +1,4 @@
+{"qa_id": "fx-001", "question": "Which verse says your right is to action alone and never to its fruits?", "answer": "That is BG.2.47: the right is to the action, never to its fruits.", "citations": ["BG.2.47"], "qtype": "recall", "answerable": true}
+{"qa_id": "fx-002", "question": "What does the Gita call yoga when it speaks of evenness in success and failure?", "answer": "BG.2.48 calls that evenness of mind yoga.", "citations": ["BG.2.48"], "qtype": "explain", "answerable": true}
+{"qa_id": "fx-003", "question": "Is the self killed when the body is killed?", "answer": "No. BG.2.20 says the self is unborn and eternal and is not killed when the body is killed.", "citations": ["BG.2.20"], "qtype": "explain", "answerable": true}
+{"qa_id": "fx-004", "question": "Which verse gives the recipe for kheer offered to Krishna?", "answer": "No source in the given verses.", "citations": [], "qtype": "unanswerable", "answerable": false}
