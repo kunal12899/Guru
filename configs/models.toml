@@ -24,6 +24,14 @@ family = "TODO-family-B"
 temperature = 0.0
 max_tokens = 400
 
+[roles.pm]                 # PM agent: writes the progress summary (src/guru/pm/agent.py)
+provider = "openrouter"
+model = "TODO/pm-model"                   # PLACEHOLDER. A cheap model is enough: it only
+                                          # writes prose over numbers it is given. While this
+                                          # is a placeholder, the agent uses its rule-based summary.
+temperature = 0.2
+max_tokens = 600
+
 # ---- The "small team": one 8B base, one LoRA adapter per role ----
 [small_team]
 base_model = "TODO/8b-base-model"          # PLACEHOLDER (an ~8B instruct or base model)

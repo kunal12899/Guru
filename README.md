@@ -17,6 +17,8 @@ python -m guru ingest      # stage 1  -> data/interim/verses.jsonl
 python -m guru align       # stage 2  -> data/interim/aligned.jsonl
 python -m guru queue       # stage 5  -> data/interim/review_queue.jsonl
 python -m guru demo-eval   # harness  -> runs/<id>/report.md
+python -m guru scorecard record --candidate always_cite --baseline oracle --metrics-dir runs/pm-demo
+python -m guru pm report --metrics-dir runs/pm-demo   # PM agent -> progress report + proposals
 pytest -q
 ```
 
@@ -267,6 +269,159 @@ abstention metric exist to catch.
 Each run writes `runs/<id>/<system>.jsonl` (one row per item, for reading
 failures), `summary.json` and `report.md`.
 
+## Measuring progress: KPIs, scorecard and the PM agent  (`src/guru/pm/`, `configs/kpis.toml`)
+
+The eval harness answers "how did this run do?". The PM layer answers "are we
+getting closer to the goal, and what should we work on next?". It has three
+parts, each feeding the next:
+
+```
+ eval run (runs/<id>/summary.json) ─┐
+ pipeline files (data/interim/)  ───┼─▶ observations ─▶ scorecard history ─▶ PM agent ─▶ report + proposals
+ numbers by hand (--set k=v)     ───┘   (one flat dict)  (metrics/history.jsonl)          (metrics/pm_report.md)
+```
+
+```
+python -m guru scorecard record                # snapshot the newest eval run + pipeline files
+python -m guru scorecard show                  # objectives and KPIs, with trends
+python -m guru pm report                       # progress report + proposals
+python -m guru pm decide P-6a5f1f reject       # don't propose this again
+```
+
+`record` defaults to `--candidate small_team --baseline big_model`; pass other
+system names to score something else (the demo uses `always_cite` vs `oracle`).
+Benchmarks not wired into the harness yet go in by hand:
+`--set bench.mmlu.drop=0.013`. Commit `metrics/history.jsonl`: it is the
+project's progress log, and the PM agent reads nothing else.
+
+### KPIs: 19 numbers under 5 objectives
+
+Every KPI has a direction, an owner (the stage, adapter or person whose work
+moves it), a priority, what it `needs` before it can be measured, and a reason.
+**Every target in `configs/kpis.toml` is a proposal** (`target_status =
+"proposed"`): Claude wrote them as starting points, and none is your number
+until you change it to `"approved"`. There are no baselines in the file,
+because nothing has been measured; the scorecard takes each baseline from the
+first run that measures the KPI and shows `unmeasured` until then.
+
+| objective | KPI | proposed target | why it exists |
+|---|---|---|---|
+| **O1 Trustworthy gold data** | `gold_rate` | ≥ 0.80 | share of verses two sources agree on; low means noisy sources or over-strict thresholds |
+| | `conflict_rate` | ≤ 0.05 | each conflict costs a human review; a sudden rise usually means a broken adapter |
+| | `single_source_rate` | ≤ 0.10 | can't be cross-checked; only adding sources moves it |
+| **O2 Shrink the human loop** | `verify_pass_rate` | ≥ 0.85 | generated pairs that survive stage 4; low means wasted generation tokens |
+| | `review_queue_share` | ≤ 0.10 | the evidence that a step can be automated |
+| | `review_queue_size` | none | absolute review work; grows with the corpus, so tracked only |
+| **O3 Grounded answers** (small team) | `accuracy` | ≥ 0.80 | the main quality score |
+| | `citation_accuracy` | ≥ 0.90 | cites real but irrelevant verses? |
+| | `citation_recall` | ≥ 0.80 | stops at the first matching verse? |
+| | `fabrication_rate` | ≤ 0.01 | the failure that destroys trust, which is why the reward punishes it hardest |
+| | `faithfulness` | ≥ 0.85 | does the cited verse actually say that (judge) |
+| | `abstention_f1` | ≥ 0.80 | says "no source" when, and only when, there is none |
+| **O4 Match the big model** (headline) | `accuracy_gap` | ≤ 0.05 | big minus small accuracy, same questions and context |
+| | `cost_ratio` | ≤ 0.20 | small team's cost per correct answer as a fraction of the big model's (0.20 = 5x cheaper) |
+| | `cost_per_correct` | none | absolute dollars: shows whether savings come from us or from price changes |
+| | `tokens_per_correct` | none | provider-independent; where context engineering and KV-cache reuse show up |
+| **O5 Domain, no forgetting** | `itihasa_chrf` | after baseline | translation quality; no honest target before a first measurement |
+| | `canoncite_accuracy` | after baseline | an outside benchmark, so we aren't only grading ourselves |
+| | `mmlu_drop` | ≤ 0.02 | base minus fine-tuned score: catches adapters erasing general skill |
+
+`accuracy_gap` and `cost_ratio` are the score-versus-cost curve turned into
+two numbers. KPIs computed from two observations use a fixed formula (`diff`
+or `ratio`), never an evaluated string, so a config typo fails loudly.
+
+### The scorecard: one status per KPI, judged against target and history
+
+Each run is one snapshot of observations. A KPI's status in the latest run:
+
+| status | meaning |
+|---|---|
+| unmeasured | no value this run (its stage hasn't produced data yet) |
+| tracking | measured, no target |
+| met | meets its target |
+| regressed | worse than its previous measured value by more than the tolerance (0.01) |
+| baseline | first measurement, target not met |
+| improving | better than its previous value by more than the tolerance |
+| stalled | within tolerance of its previous value, target not met |
+
+The tolerance matters: 0.600 → 0.605 is noise, not progress, and a KPI that
+"improves" by noise for five runs is really stalled. A met KPI that dropped is
+shown as `met (dropped)` rather than hidden. Objectives roll up: any
+regression makes an objective **at risk**; any stall makes it **off track**.
+
+**Biggest gap** = normalized distance to target × priority. Rates use
+absolute points, chrF uses points / 100, anything else is relative and capped
+at 1, so a fabrication rate and a cost ratio can be ranked against each other.
+
+### The PM agent: rules decide, an LLM may narrate, you approve
+
+The agent reads the history and writes `metrics/pm_report.md` (plus
+`pm_proposals.json`). It proposes; it never edits a config. Each proposal has a
+stable id and, where relevant, the exact edit to make.
+
+| proposal | fires when | why |
+|---|---|---|
+| investigate | a KPI regressed | find the cause before pushing on |
+| focus | the biggest gap (unless regressed or stalled) | the next objective |
+| measure_first | an objective has no data at all | you can't manage what you haven't measured; names the KPI and what it needs |
+| tighten | met 3 runs in a row | a target you keep hitting has stopped being a goal; the new value is halfway to the worst level held during the streak, so it is one you have already shown you can hold |
+| rethink | no progress for 3 runs | the approach or the target is wrong; a judgment call, so no number is proposed |
+| set_target | a target-after-baseline KPI got its first value | closes a quarter of the headroom; a starting point to argue with |
+| add_kpi | a run reports a quality metric no KPI covers | keeps the KPI set growing with the pipeline |
+| automate | the human queue share met its target and fell 3 runs running | halve `human_sample_rate`: the "automate step by step" lever |
+
+**Why rules first and the LLM second.** Every number in the report comes from
+deterministic code, so the report is reproducible and testable. If
+`[roles.pm]` in `configs/models.toml` has a real OpenRouter model id and
+`OPENROUTER_API_KEY` is set, an LLM writes the summary paragraph from the
+analysis JSON and may suggest up to two new KPIs (only for observation keys
+that exist). Its summary is then checked: **every number it writes must appear
+in the analysis**, allowing for rounding and percentages. A summary with an
+invented number is thrown away and the template summary is used, with the
+reason in the report header. It's the citation check again: a claim must point
+at something that exists. With a placeholder model id, no key, `--no-llm`, a
+network error or a rejected summary, the agent runs rule-only, which is also
+how the tests run.
+
+**Concrete trace.** These three rounds use **made-up numbers** to show the
+mechanics (no model has been trained yet):
+
+```
+round   accuracy  fabrication  abstention_f1  cost/correct small vs big  queue share
+1       0.52      0.06         0.40           $0.0011 vs $0.0090         0.31
+2       0.63      0.02         0.55           $0.0012 vs $0.0090         0.18
+3       0.69      0.04         0.52           $0.0012 vs $0.0090         0.17   (+ chrF 31.5)
+```
+
+```
+Objectives: 1 on track (O4); 1 baselined (O5); 1 off track (O2); 1 at risk (O3); 1 unmeasured (O1).
+Biggest gap: `abstention_f1` at 0.52 against ≥ 0.8 (proposed), owned by verifier adapter.
+Regressed this run: `fabrication_rate` 0.02 → 0.04, `abstention_f1` 0.55 → 0.52.
+
+1. P-d6b4cb [investigate] Find what dropped `fabrication_rate` from 0.02 to 0.04 ...
+2. P-d84962 [investigate] Find what dropped `abstention_f1` from 0.55 to 0.52 ...
+3. P-835b40 [measure_first] Get a first measurement for O1 Trustworthy gold data ...
+4. P-9c352c [tighten] Tighten `cost_ratio` target from 0.2 to 0.167 ...
+5. P-6a5f1f [set_target] Set a first target for `itihasa_chrf`: ≥ 48.6 ...
+```
+
+Read it line by line:
+
+- `accuracy` 0.52 → 0.63 → 0.69 is **improving**, and `accuracy_gap`
+  (0.84 minus it) falls with it, so O4 is on track.
+- `fabrication_rate` 0.06 → 0.02 → 0.04 moved the wrong way by 0.02, more
+  than the 0.01 tolerance: **regressed**, and O3 is at risk even though
+  accuracy rose. This is the case the PM exists for: the headline number went
+  up while the trust number went down.
+- `abstention_f1` has the biggest gap, but it also regressed, so the agent
+  proposes investigating the drop instead of "push harder".
+- `review_queue_share` 0.18 → 0.17 is inside the tolerance: **stalled**, so O2
+  is off track.
+- `cost_ratio` (0.122, 0.133, 0.133) met ≤ 0.20 three runs running, so the
+  agent proposes tightening to halfway between 0.2 and the worst value held,
+  0.133: 0.167.
+- O1 has no data in these rounds, so the next objective there is to measure it.
+
 ---
 
 ## What works today and what's next
@@ -286,6 +441,8 @@ failures), `summary.json` and `report.md`.
 | CanonCite, Itihasa loaders | 🟡 stubs |
 | MILU, IndicParam, MMLU | ⬜ to do |
 | SFT and GRPO | ⬜ stubs with the TRL outline |
+| KPIs, scorecard, PM agent (rules) | ✅ tested |
+| PM agent LLM summary | 🟡 written and tested with a fake client, needs a `[roles.pm]` model id |
 
 Suggested next steps:
 
@@ -298,11 +455,15 @@ Suggested next steps:
    the gold Gita verses, and hand-review the first queue.
 4. Split held-out gold, wire CanonCite, run the big baseline to get the first
    point on the curve.
+5. After every eval round: `python -m guru scorecard record`, then
+   `python -m guru pm report`; approve or reject its proposals, and set
+   `target_status = "approved"` on the targets you agree with.
 
 ## Layout
 
 ```
-configs/        models.toml  sources.toml  pipeline.toml  eval.toml
+configs/        models.toml  sources.toml  pipeline.toml  eval.toml  kpis.toml
+metrics/        history.jsonl (commit it), scorecard.md, pm_report.md, decisions.jsonl
 data/fixtures/  two tiny Gita sources with planted problems + 4 gold questions
 src/guru/
   ids.py  schema.py  config.py  cli.py
@@ -313,6 +474,7 @@ src/guru/
   review/   stage 5 human queue
   llm/      OpenRouter client with cost tracking
   eval/     metrics, retrieval, systems, benchmarks, harness
+  pm/       KPI definitions, scorecard, PM agent
   train/    SFT and GRPO outlines
 tests/
 ```
