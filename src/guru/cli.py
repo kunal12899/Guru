@@ -48,13 +48,15 @@ def cmd_demo_eval(args) -> None:
     from guru.eval.harness import new_run_dir, run_system, write_report
     from guru.eval.retrieval import Retriever
     from guru.eval.systems import AlwaysCiteSystem, OracleSystem
+    from guru.verify.quotes import QuoteIndex
 
     aligned = [AlignedVerse.from_dict(d) for d in read_jsonl(INTERIM / "aligned.jsonl")]
     texts = {v.verse_id: " ".join(t.text for t in v.records[0].translations) for v in aligned}
     items = list(load_gold_jsonl(str(config.ROOT / "data/fixtures/gold_sample.jsonl")))
     gold = {it.question: {"answer": it.gold_answer} for it in items}
     retriever, ids = Retriever(texts), set(texts)
-    per_system = {s.name: run_system(s, items, retriever, ids)
+    quotes = QuoteIndex.from_aligned(aligned)
+    per_system = {s.name: run_system(s, items, retriever, ids, quotes=quotes)
                   for s in (OracleSystem(gold), AlwaysCiteSystem())}
     run_dir = new_run_dir("demo")
     write_report(run_dir, per_system)

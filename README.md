@@ -86,7 +86,9 @@ For every verse present in 2+ sources:
   strict: one dropped word in a long verse scores about 0.93 and is a conflict.
 - **Translation similarity**: cosine similarity of embeddings. Honest
   paraphrases by different translators score high; a translation of the wrong
-  verse scores near zero. The default embedder is lexical (no installs) and is
+  verse scores near zero. Only translations in the same language are compared,
+  each with its closest match in the other source; if the sources share no
+  language, the verse goes to `review`. The default embedder is lexical (no installs) and is
   a stand-in; switch `embedder` in `configs/pipeline.toml` for real data and
   retune.
 
@@ -139,19 +141,30 @@ purpose:
 The unanswerable slice matters. Without it the model learns that citing
 *something* always beats admitting there's no source.
 
-### Stage 4: verify  (`src/guru/verify/`)  ✅ citation check, 🟡 judge
+### Stage 4: verify  (`src/guru/verify/`)  ✅ citation and quote checks, 🟡 judge
 
-Two checks, cheapest first:
+Three checks, cheapest first:
 
 1. **Citation check, in code** (`citation.py`): every cited ID is `valid`,
    `fabricated` (well-formed but doesn't exist, the worst case) or
    `malformed`. Free and exact.
-2. **Support check, by a judge model** (`judge.py`): does the cited verse
+2. **Quote check, in code** (`quotes.py`): a model can cite a real verse and
+   make up its wording. Every quotation is looked up in the corpus, in
+   Devanagari or roman letters, and comes out `verified`, `misattributed`
+   (real words, wrong verse), `invented` (Sanskrit found in no verse) or
+   `unmatched` (English or Hindi matching no translation we hold: reported,
+   not penalized, because it may be a paraphrase). Matching is exact once
+   spelling is evened out, so dropping the "not" from `BG.2.47` is caught.
+   It does not catch a genuine quotation used for the wrong point, nor
+   Sanskrit in roman letters inside a sentence without quotation marks. The
+   idea comes from Himanshu Mohanty's
+   [UpaSarathi](https://github.com/HimanshuMohanty-Git24/upasarathi).
+3. **Support check, by a judge model** (`judge.py`): does the cited verse
    actually support the answer? A real verse can be cited for a claim it
    doesn't make. The judge comes from a **different model family than the
    generator** so they don't share blind spots.
 
-Clear passes become SFT data. The same two checks become the RLVR reward
+Clear passes become SFT data. The same checks become the RLVR reward
 (`reward.py`):
 
 ```
@@ -160,6 +173,8 @@ reward = 1.0 * [all citations valid]
        - 2.0 * (#fabricated citations)
        + 1.0 * [said "no source" when right] (unanswerable items)
        - 0.5 * [said "no source" when wrong]
+       - 2.0 * (#invented Sanskrit quotations)
+       - 1.0 * (#quotations credited to the wrong verse)
 ```
 
 Fabrication is penalized harder than anything is rewarded, so "cite something
@@ -241,6 +256,7 @@ models, not the retrieval.
 | citation_accuracy | of the verses it cited, how many exist and are the right ones |
 | citation_recall | of the right verses, how many did it cite |
 | fabrication_rate | how often it cites a verse that doesn't exist |
+| quote_error_rate | how often it quotes Sanskrit that is in no verse, or credits it to the wrong one |
 | faithfulness | mean judge support score |
 | abstention_f1 | does it say "no source" on unanswerable items, and only there |
 | cost_per_correct, tokens_per_correct | the efficiency headline |
@@ -251,10 +267,10 @@ models, not the retrieval.
 questions (three answerable, one unanswerable):
 
 ```
-| system      | n | accuracy | citation_accuracy | citation_recall | fabrication_rate | abstention_f1 |
-|-------------|---|----------|-------------------|-----------------|------------------|---------------|
-| oracle      | 4 | 1.0000   | 1.0000            | 1.0000          | 0.0000           | 1.0000        |
-| always_cite | 4 | 0.7500   | 0.7500            | 1.0000          | 0.0000           | 0.0000        |
+| system      | n | accuracy | citation_accuracy | citation_recall | fabrication_rate | quote_error_rate | abstention_f1 |
+|-------------|---|----------|-------------------|-----------------|------------------|------------------|---------------|
+| oracle      | 4 | 1.0000   | 1.0000            | 1.0000          | 0.0000           | 0.0000           | 1.0000        |
+| always_cite | 4 | 0.7500   | 0.7500            | 1.0000          | 0.0000           | 0.0000           | 0.0000        |
 ```
 
 `oracle` returns the gold answer, so 1.0 everywhere proves the harness wires
@@ -275,10 +291,10 @@ failures), `summary.json` and `report.md`.
 |---|---|
 | verse IDs, citation parsing | ✅ tested |
 | stage 1 ingest (fixtures) | ✅ tested |
-| stage 1 DharmicData Gita adapter | 🟡 written, field names to confirm on a real file |
+| stage 1 DharmicData Gita adapter | ✅ reads all 701 verses of the real files |
 | stage 2 align + routing | ✅ tested |
 | stage 3 Q&A generation | 🟡 written, needs a generator model id + key |
-| stage 4 citation check + reward | ✅ tested |
+| stage 4 citation check, quote check, reward | ✅ tested |
 | stage 4 judge | 🟡 written, needs a judge model id |
 | stage 5 review queue | ✅ runs |
 | eval metrics, chrF, harness, report | ✅ tested |
@@ -289,9 +305,9 @@ failures), `summary.json` and `report.md`.
 
 Suggested next steps:
 
-1. Download DharmicData's Gita folder into `data/raw/`, confirm `FIELD_MAP`
-   in `ingest/dharmicdata.py`, enable it in `configs/sources.toml`, add a
-   second real Gita source, and rerun stages 1 and 2 on all 700 verses.
+1. Download DharmicData's Gita folder into `data/raw/`, enable it in
+   `configs/sources.toml`, add a second real Gita source, and run stages 1
+   and 2 on all 701 verses.
 2. Switch the embedder to a multilingual sentence model and retune the
    translation thresholds on what the real data shows.
 3. Pick generator and judge ids (different families), run stage 3 and 4 on
@@ -309,7 +325,7 @@ src/guru/
   ingest/   stage 1 adapters
   align/    stage 2 normalize, agreement, routing
   generate/ stage 3 Q&A prompts
-  verify/   stage 4 citation check, judge, RLVR reward
+  verify/   stage 4 citation check, quote check, judge, RLVR reward
   review/   stage 5 human queue
   llm/      OpenRouter client with cost tracking
   eval/     metrics, retrieval, systems, benchmarks, harness

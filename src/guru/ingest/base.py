@@ -39,10 +39,13 @@ def ingest_sources(sources: list[dict], idmap: IdMap | None = None) -> list[Vers
         adapter = ADAPTERS.get(src["adapter"])
         if adapter is None:
             raise KeyError(f"no adapter registered for {src['adapter']!r}")
+        before = len(out)
         for rec in adapter(src):
             rec.verse_id = idmap.resolve(src["name"], rec.verse_id)
             if not is_canonical(rec.verse_id):
                 raise ValueError(f"{src['name']}: non-canonical id {rec.verse_id!r}")
             rec.license = rec.license or src.get("license", "")
             out.append(rec)
+        if len(out) == before:
+            raise ValueError(f"{src['name']}: enabled, but its adapter found no verses")
     return out

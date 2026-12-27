@@ -4,12 +4,16 @@ citation_accuracy   Of the verses it cited, how many exist AND are among the
                     verses the gold answer relies on?  (precision of citing)
 citation_recall     Of the gold verses, how many did it cite?
 fabrication_rate    Share of items with at least one non-existent verse ID.
+quote_error_rate    Share of items quoting Sanskrit that is in no verse, or
+                    crediting a real quotation to the wrong verse (None when
+                    the quote check didn't run).
 faithfulness        Mean judge support score (needs a judge; else None).
 abstention_f1       Treating "said no source" as the positive class: does it
                     abstain on unanswerable items and only there?
 accuracy            Item counts as correct if: answerable -> cites >=1 gold
                     verse, no fabrication (and judge support >= threshold when
-                    a judge ran); unanswerable -> abstained.
+                    a judge ran); unanswerable -> abstained. Either way, no
+                    quotation errors.
 cost_per_correct    Total USD / #correct.   The headline efficiency number.
 tokens_per_correct  Total tokens / #correct. Same, provider-independent.
 chrf                Character n-gram F-score for translation (Itihasa).
@@ -32,9 +36,12 @@ class ItemResult:
     cost_usd: float
     tokens: int
     correct: bool = False
+    bad_quotes: int | None = None
 
 
 def is_correct(r: ItemResult, judge_pass: float = 0.8) -> bool:
+    if r.bad_quotes:
+        return False
     if not r.answerable:
         return r.abstained
     if r.abstained or r.fabricated:
@@ -60,6 +67,7 @@ def summarize(results: list[ItemResult], judge_pass: float = 0.8) -> dict:
     tp = sum(r.abstained and not r.answerable for r in results)
     fp = sum(r.abstained and r.answerable for r in results)
     fn = sum((not r.abstained) and not r.answerable for r in results)
+    quoted = [r.bad_quotes for r in results if r.bad_quotes is not None]
     judged = [r.judge_support for r in results if r.judge_support is not None]
     cost = sum(r.cost_usd for r in results)
     tokens = sum(r.tokens for r in results)
@@ -70,6 +78,7 @@ def summarize(results: list[ItemResult], judge_pass: float = 0.8) -> dict:
         "citation_accuracy": _safe(cited_good, cited),
         "citation_recall": _safe(cited_good, gold_total),
         "fabrication_rate": _safe(sum(r.fabricated > 0 for r in results), n),
+        "quote_error_rate": _safe(sum(b > 0 for b in quoted), len(quoted)),
         "faithfulness": round(sum(judged) / len(judged), 4) if judged else None,
         "abstention_f1": (round(2 * prec * rec / (prec + rec), 4)
                           if prec and rec else (0.0 if (tp + fp + fn) else None)),

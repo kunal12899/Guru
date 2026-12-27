@@ -25,7 +25,10 @@ from guru.align.normalize import normalize_english, normalize_sanskrit
 
 STOP = set("""a an the and or of to in on is it its be by for as at not nor
 never no do does let your you one his her their this that with from are was
-which who whom what when how but if so than then into upon""".split())
+which who whom what when how but if so than then into upon
+का की के को में से पर और है हैं हो था थे थी ही भी तो कि जो वह वे यह इस उस ने
+लिए करके हुए हुआ तथा एवं""".split())
+_WORD = re.compile(r"[a-z]+|[\u0900-\u0963\u0970-\u097f]+")   # English or Devanagari
 
 Embedder = Callable[[Sequence[str]], list[list[float]] | list[Counter]]
 
@@ -47,7 +50,7 @@ def _stem(w: str) -> str:
 def lexical_embed(texts: Sequence[str]) -> list[Counter]:
     out = []
     for t in texts:
-        words = re.findall(r"[a-z]+", normalize_english(t))
+        words = _WORD.findall(normalize_english(t))
         out.append(Counter(_stem(w) for w in words if w not in STOP))
     return out
 

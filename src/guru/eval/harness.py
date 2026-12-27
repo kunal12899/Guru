@@ -1,7 +1,7 @@
 """Run systems over a benchmark and produce comparable numbers.
 
 For each item: retrieve the SAME context for every system, ask the system,
-check citations in code, optionally ask the judge, record cost and tokens.
+check citations and quotations in code, optionally ask the judge, record cost and tokens.
 Then `summarize` (metrics.py) and write:
 
   runs/<run_id>/<system>.jsonl      one row per item (inspect failures here)
@@ -24,24 +24,31 @@ from guru.eval.benchmarks import EvalItem
 from guru.eval.metrics import ItemResult, summarize
 from guru.eval.retrieval import Retriever
 from guru.verify.citation import check_citations
+from guru.verify.quotes import QuoteIndex
 
 JudgeFn = Callable[[str, str, dict[str, str]], float]
 
 
 def run_system(system, items: list[EvalItem], retriever: Retriever, corpus_ids: set[str],
-               judge_fn: JudgeFn | None = None, k: int = 5) -> list[ItemResult]:
+               judge_fn: JudgeFn | None = None, k: int = 5,
+               quotes: QuoteIndex | None = None) -> list[ItemResult]:
     results = []
     for it in items:
         ctx = retriever.retrieve(it.question, k=k)
         pred = system.answer(it.question, ctx)
         check = check_citations(pred.citations, corpus_ids)
+        bad_quotes = None
+        if quotes is not None:
+            q = quotes.check(pred.answer, pred.citations, it.question)
+            bad_quotes = len(q.invented) + len(q.misattributed)
         support = None
         if judge_fn and it.answerable and not pred.abstained and check.valid:
             support = judge_fn(it.question, pred.answer,
                                {v: retriever.texts[v] for v in check.valid})
         results.append(ItemResult(it.item_id, it.answerable, it.gold_citations,
                                   pred.citations, pred.abstained, len(check.fabricated),
-                                  support, pred.usage.cost_usd, pred.usage.total_tokens))
+                                  support, pred.usage.cost_usd, pred.usage.total_tokens,
+                                  bad_quotes=bad_quotes))
     return results
 
 
@@ -61,7 +68,7 @@ def write_report(run_dir: Path, per_system: dict[str, list[ItemResult]],
     (run_dir / "summary.json").write_text(json.dumps(summary, indent=2))
 
     cols = ["n", "accuracy", "citation_accuracy", "citation_recall", "fabrication_rate",
-            "faithfulness", "abstention_f1", "cost_usd", "cost_per_correct",
+            "quote_error_rate", "faithfulness", "abstention_f1", "cost_usd", "cost_per_correct",
             "tokens_per_correct"]
     lines = ["# Eval report", "", "| system | " + " | ".join(cols) + " |",
              "|---" * (len(cols) + 1) + "|"]

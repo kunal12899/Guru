@@ -25,3 +25,5 @@ judge_support = 1.0
 fabricated_citation_penalty = 2.0
 correct_abstention = 1.0
 wrong_abstention_penalty = 0.5
+invented_quote_penalty = 2.0        # Sanskrit that is in no verse
+misattributed_quote_penalty = 1.0   # real words, wrong verse

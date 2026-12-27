@@ -7,7 +7,7 @@ That's what makes it RLVR (verifiable rewards) rather than RLHF.
 
 Loop per round:
   1. sample answers for questions from the gold train split
-  2. reward = citation check (+ judge support once enabled)
+  2. reward = citation and quote checks (+ judge support once enabled)
   3. GRPO update on the answerer adapter
   4. eval on the held-out gold set + CanonCite; send failures to the human queue
   5. human fixes become new gold items -> next round
@@ -16,14 +16,18 @@ Not runnable yet; outline below.
 """
 from __future__ import annotations
 
+from guru.verify.quotes import QuoteIndex
 from guru.verify.reward import reward
 
 
-def make_reward_fn(corpus_ids: set[str], weights: dict):
-    """Adapter from our reward to TRL's reward-function signature."""
-    def reward_fn(completions, answerable, **_):
+def make_reward_fn(corpus_ids: set[str], weights: dict, quotes: QuoteIndex | None = None):
+    """Adapter from our reward to TRL's reward-function signature. A "question"
+    column in the dataset, if there is one, reaches the quote check."""
+    def reward_fn(completions, answerable, question=None, **_):
         texts = [c if isinstance(c, str) else c[-1]["content"] for c in completions]
-        return [reward(t, a, corpus_ids, weights) for t, a in zip(texts, answerable)]
+        asked = question or [""] * len(texts)
+        return [reward(t, a, corpus_ids, weights, quotes=quotes, question=q)
+                for t, a, q in zip(texts, answerable, asked)]
     return reward_fn
 
 
