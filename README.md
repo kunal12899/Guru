@@ -90,7 +90,8 @@ For every verse present in 2+ sources:
   a stand-in; switch `embedder` in `configs/pipeline.toml` for real data and
   retune.
 
-Routing: `gold`, `review` (borderline), `conflict`, or `single_source`.
+Routing: `gold`, `review` (borderline), `conflict`, `single_source`, or
+`rejected` (a reviewer said no).
 Only `gold` feeds stage 3.
 
 **Concrete trace** on the two fixture sources in `data/fixtures/`, which
@@ -174,7 +175,16 @@ and add the judge later.
 queue is a JSONL file: align conflicts, single-source verses, judge failures,
 plus a random ~5% of *passing* items, because the generator and judge can be
 confidently wrong together and only sampling catches that. Reviewers set
-`verdict` to accept, reject or fix; fixes feed the next round.
+`verdict` to accept, reject or fix (with a `fix` object holding the corrected
+text, e.g. `{"source": "fixture_b", "sanskrit": "..."}`).
+
+The next `align` or `queue` first saves those decisions to
+`data/reviews/ledger.jsonl`, then `align` applies them: accepted and fixed
+verses become gold, rejected ones are dropped and not asked about again. The
+queue file is rebuilt every round, so the ledger is the lasting record: commit
+it. If a source's text changes after a decision, that decision no longer
+applies and the verse returns to the queue. Decisions on Q&A items are saved
+too, but nothing uses them until stage 4 has a command that runs it.
 
 **Queue size per round is a tracked metric.** When it keeps shrinking, that
 is your evidence that a step can be automated.

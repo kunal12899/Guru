@@ -8,15 +8,22 @@ Decision table (thresholds in configs/pipeline.toml [align]):
   Sanskrit >= exact and translations agree-> gold
   anything in between                     -> review    (cheap human glance)
 
+A person's decision on the verse (stage 5 ledger) overrides the table, as long
+as the sources still say what that person saw:
+
+  accept -> gold      fix -> corrected, then gold      reject -> rejected
+
 Only "gold" verses feed stage 3. "conflict" goes to the human queue first,
 because one bad verse turns into dozens of confidently wrong Q&A pairs later.
 """
 from __future__ import annotations
 
 from collections import defaultdict
+from dataclasses import replace
 from itertools import combinations
 
 from guru.align.agreement import get_embedder, sanskrit_similarity, translation_similarity
+from guru.review.queue import Reviews, apply_fix, current_review, verse_fingerprint
 from guru.schema import AlignedVerse, VerseRecord
 
 
@@ -25,15 +32,28 @@ def _verse_sort_key(vid: str):
     return (text, *map(int, nums))
 
 
-def align(records: list[VerseRecord], cfg: dict) -> list[AlignedVerse]:
+def _apply_review(v: AlignedVerse, review: dict) -> AlignedVerse:
+    if review["verdict"] == "reject":
+        return replace(v, decision="rejected", reasons=["rejected by reviewer", *v.reasons])
+    word = "fixed" if review["verdict"] == "fix" else "accepted"
+    return replace(v, decision="gold", reasons=[f"{word} by reviewer"])
+
+
+def align(records: list[VerseRecord], cfg: dict,
+          reviews: Reviews | None = None) -> list[AlignedVerse]:
     embed = get_embedder(cfg.get("embedder", "lexical"))
     by_verse: dict[str, list[VerseRecord]] = defaultdict(list)
     for r in records:
         by_verse[r.verse_id].append(r)
 
-    out = []
+    out, applied = [], {}
     for vid in sorted(by_verse, key=_verse_sort_key):
         recs = by_verse[vid]
+        review = current_review(reviews or {}, "verse", vid, verse_fingerprint(recs))
+        if review:
+            applied[vid] = review
+        if review and review["verdict"] == "fix":
+            recs = apply_fix(recs, review["fix"])
         if len({r.source for r in recs}) < cfg.get("min_sources_for_gold", 2):
             out.append(AlignedVerse(vid, recs, {}, "single_source",
                                     [f"only in {recs[0].source}"]))
@@ -64,4 +84,4 @@ def align(records: list[VerseRecord], cfg: dict) -> list[AlignedVerse]:
             decision = "review"
             reasons.append(f"borderline (sanskrit {s:.2f}, translation {t:.2f})")
         out.append(AlignedVerse(vid, recs, scores, decision, reasons))
-    return out
+    return [_apply_review(v, r) if (r := applied.get(v.verse_id)) else v for v in out]

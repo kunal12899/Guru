@@ -45,7 +45,7 @@ class AlignedVerse:
     verse_id: str
     records: list[VerseRecord]
     scores: dict[str, float]
-    decision: str                      # "gold" | "conflict" | "review" | "single_source"
+    decision: str                      # "gold" | "conflict" | "review" | "single_source" | "rejected"
     reasons: list[str] = field(default_factory=list)
 
     @staticmethod

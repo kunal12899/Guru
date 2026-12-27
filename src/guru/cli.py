@@ -14,6 +14,19 @@ from guru import config
 from guru.schema import AlignedVerse, VerseRecord, read_jsonl, write_jsonl
 
 INTERIM = config.ROOT / "data" / "interim"
+LEDGER = config.ROOT / "data" / "reviews" / "ledger.jsonl"   # human decisions: commit it
+
+
+def _reviews():
+    """Bank any verdicts in the current queue file, then load every decision so far."""
+    from guru.review.queue import collect_reviews, load_reviews
+    try:
+        n = collect_reviews(INTERIM / "review_queue.jsonl", LEDGER)
+    except ValueError as e:
+        raise SystemExit(f"{e}\nNothing was changed. Fix that row and run again.")
+    if n:
+        print(f"saved {n} review decisions -> {LEDGER.relative_to(config.ROOT)}")
+    return load_reviews(LEDGER)
 
 
 def cmd_ingest(args) -> None:
@@ -26,8 +39,9 @@ def cmd_ingest(args) -> None:
 
 def cmd_align(args) -> None:
     from guru.align import align
+    reviews = _reviews()
     recs = [VerseRecord.from_dict(d) for d in read_jsonl(INTERIM / "verses.jsonl")]
-    aligned = align(recs, config.load("pipeline")["align"])
+    aligned = align(recs, config.load("pipeline")["align"], reviews)
     write_jsonl(INTERIM / "aligned.jsonl", aligned)
     for v in aligned:
         s = " ".join(f"{k}={val}" for k, val in v.scores.items())
@@ -38,8 +52,9 @@ def cmd_align(args) -> None:
 
 def cmd_queue(args) -> None:
     from guru.review.queue import build_queue, save_queue
+    reviews = _reviews()
     aligned = [AlignedVerse.from_dict(d) for d in read_jsonl(INTERIM / "aligned.jsonl")]
-    n = save_queue(build_queue(aligned), INTERIM / "review_queue.jsonl")
+    n = save_queue(build_queue(aligned, reviews=reviews), INTERIM / "review_queue.jsonl")
     print(f"{n} items need a person -> data/interim/review_queue.jsonl")
 
 
