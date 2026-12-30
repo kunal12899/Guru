@@ -11,6 +11,29 @@ translation_conflict = 0.20
 embedder = "lexical"          # "lexical" | "sentence_transformers"
 min_sources_for_gold = 2
 
+[dedup]
+# The same passage under different verse IDs (Purana recensions, the Gita
+# inside the Mahabharata, copied interpolations). See align/dedup.py.
+# Matches are grouped and audited in data/interim/dedup.jsonl, never deleted.
+# Every verse that matches another gets a split group: keep a group on one
+# side of any train/eval split.
+enabled = true
+shingle_size = 3              # aksharas (syllables) per shingle
+min_aksharas = 16             # skip shorter passages: stock refrains repeat legitimately
+near_jaccard = 0.65           # >= this: same passage with variant readings
+                              # (one changed word in a 32-syllable shloka scores ~0.67)
+containment = 0.90            # >= this: the shorter passage sits inside the longer one
+borderline = 0.50             # either score >= this (but not a match): human review
+                              # (a half-verse shared by two verses scores ~0.5)
+candidates = "index"          # "index" (exact, finds containment) | "minhash" (LSH, Jaccard only, scales)
+max_df = 50                   # index: ignore shingles found in more records than this
+minhash_perms = 128
+lsh_bands = 32                # 32 bands x 4 rows: pairs above ~0.4 Jaccard become candidates
+seed = 1
+# Which member of an exact/near family keeps its questions in stage 3. The Gita
+# inside the Mahabharata should stay BG.x.y; others fall back to ID order.
+prefer_texts = ["BG", "RAM", "MBH"]
+
 [generate]
 questions_per_verse = 3
 qtypes = ["recall", "explain", "compare", "unanswerable"]
