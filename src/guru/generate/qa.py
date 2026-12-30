@@ -34,6 +34,13 @@ For qtype "unanswerable", ask something these verses do not answer, set
 answerable=false, citations=[], and answer "No source in the given verses.\""""
 
 
+def select_verses(aligned: list[AlignedVerse]) -> list[AlignedVerse]:
+    """Verses that get their own questions: gold, and not a duplicate of
+    another verse (align/dedup.py). Duplicates stay citable; asking about
+    them again would count one passage twice and leak across splits."""
+    return [v for v in aligned if v.decision == "gold" and not v.duplicate_of]
+
+
 def render_verses(verses: list[AlignedVerse]) -> str:
     lines = []
     for v in verses:

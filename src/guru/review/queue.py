@@ -1,7 +1,8 @@
 """Stage 5: the human review queue (a JSONL file you can open in any editor).
 
 What lands here: align conflicts, single-source verses, borderline items,
-judge failures, and a random ~5% of passing items (to catch the cases where
+borderline duplicate matches from align/dedup.py (accept = same passage,
+reject = different), judge failures, and a random ~5% of passing items (to catch the cases where
 the generator and judge are confidently wrong together).
 
 Reviewer workflow: set "verdict" to accept/reject/fix and optionally "fix".
@@ -18,13 +19,20 @@ from pathlib import Path
 from guru.schema import read_jsonl, write_jsonl
 
 
-def build_queue(aligned, qa_pairs=(), sample_rate: float = 0.05, seed: int = 0) -> list[dict]:
+def build_queue(aligned, qa_pairs=(), sample_rate: float = 0.05, seed: int = 0,
+                dedup_rows=()) -> list[dict]:
     rng = random.Random(seed)
     items = []
     for v in aligned:
         if v.decision != "gold":
             items.append({"kind": "verse", "id": v.verse_id, "why": v.decision,
                           "reasons": v.reasons, "payload": asdict(v), "verdict": None})
+    for row in dedup_rows:
+        if row.get("kind") == "borderline":
+            items.append({"kind": "dedup", "id": f"{row['verse_id']}~{row['other']}",
+                          "why": "borderline duplicate",
+                          "reasons": [f"jaccard {row['jaccard']}, containment {row['containment']}"],
+                          "payload": row, "verdict": None})
     for qa in qa_pairs:
         if qa.status == "human_review" or (qa.status == "kept" and rng.random() < sample_rate):
             items.append({"kind": "qa", "id": qa.qa_id, "why": qa.status,

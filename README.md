@@ -101,6 +101,7 @@ $ python -m guru ingest
 ingested 9 records: fixture_a=4, fixture_b=5
 
 $ python -m guru align
+dedup: 0 ingest duplicates dropped, 0 verses duplicate another, 0 contained in a longer passage, 0 borderline -> data/interim/dedup.jsonl
 BG.2.20   conflict      sanskrit_min=0.933 translation_min=0.75  <- Sanskrit differs (similarity 0.93)
 BG.2.21   single_source   <- only in fixture_b
 BG.2.47   gold          sanskrit_min=1.0 translation_min=0.846
@@ -121,6 +122,33 @@ Read it line by line:
   Arjuna's question from the next verse. Translation similarity 0.05 catches
   the off-by-one scrape.
 - `BG.2.21`: only one source has it, so nothing to cross-check against.
+
+**Duplicates across verse IDs** (`align/dedup.py`, `[dedup]` in
+`configs/pipeline.toml`). Align compares sources that give the *same* ID.
+Dedup looks for the same passage under *different* IDs: Purana recensions,
+the Gita inside the Mahabharata, a verse quoted inside a longer passage, or a
+record ingested twice. Left alone, one passage becomes several "independent"
+gold verses and can leak between train and eval.
+
+It shingles normalized Sanskrit into 3-syllable (akshara) runs, finds
+candidate pairs with an inverted index (or MinHash + LSH for very large
+corpora, which finds near-copies but not containment), then scores each pair
+exactly with Jaccard and containment. Containment is the score that catches
+a 2-line verse inside a 10-line passage. Nothing is deleted silently; every
+decision is a row in `data/interim/dedup.jsonl`:
+
+| match | what happens |
+|---|---|
+| same source, same ID, same text | extra copy dropped (an ingest bug) |
+| exact or near (Jaccard >= 0.65) | one family; keeper by `prefer_texts`, others get `duplicate_of` and stage 3 skips them; all stay citable |
+| contained (containment >= 0.9) | nothing hidden, both share a `dup_group` |
+| borderline (either score >= 0.5) | sent to the review queue as kind `dedup` |
+
+Every matched verse gets a `dup_group`: when train and eval splits are made,
+keep a group on one side. Passages under 16 syllables are skipped, so stock
+refrains like श्रीभगवानुवाच don't link everything. `data/fixtures/dedup_sample.jsonl`
+has planted cases (see `tests/test_dedup.py`), including one real repeat:
+BG 3.35 and BG 18.47 share their first half, which lands in review.
 
 ### Stage 3: generate Q&A  (`src/guru/generate/qa.py`)  🟡 written, needs a model id
 
@@ -277,6 +305,7 @@ failures), `summary.json` and `report.md`.
 | stage 1 ingest (fixtures) | ✅ tested |
 | stage 1 DharmicData Gita adapter | 🟡 written, field names to confirm on a real file |
 | stage 2 align + routing | ✅ tested |
+| stage 2 duplicate detection | ✅ tested on planted fixtures; thresholds to retune on real Puranas |
 | stage 3 Q&A generation | 🟡 written, needs a generator model id + key |
 | stage 4 citation check + reward | ✅ tested |
 | stage 4 judge | 🟡 written, needs a judge model id |
@@ -307,7 +336,7 @@ data/fixtures/  two tiny Gita sources with planted problems + 4 gold questions
 src/guru/
   ids.py  schema.py  config.py  cli.py
   ingest/   stage 1 adapters
-  align/    stage 2 normalize, agreement, routing
+  align/    stage 2 normalize, agreement, routing, dedup
   generate/ stage 3 Q&A prompts
   verify/   stage 4 citation check, judge, RLVR reward
   review/   stage 5 human queue

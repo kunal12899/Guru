@@ -26,12 +26,24 @@ def cmd_ingest(args) -> None:
 
 def cmd_align(args) -> None:
     from guru.align import align
+    from guru.align.dedup import find_duplicates
     recs = [VerseRecord.from_dict(d) for d in read_jsonl(INTERIM / "verses.jsonl")]
-    aligned = align(recs, config.load("pipeline")["align"])
+    cfg = config.load("pipeline")
+    dup, groups = {}, {}
+    if cfg.get("dedup", {}).get("enabled", False):
+        res = find_duplicates(recs, cfg["dedup"])
+        recs, dup, groups = res.records, res.duplicate_of, res.groups
+        write_jsonl(INTERIM / "dedup.jsonl", res.audit_rows())
+        print(f"dedup: {len(res.dropped)} ingest duplicates dropped, {len(dup)} verses "
+              f"duplicate another, {len(res.contained)} contained in a longer passage, "
+              f"{len(res.borderline)} borderline -> data/interim/dedup.jsonl")
+    aligned = align(recs, cfg["align"], dup, groups)
     write_jsonl(INTERIM / "aligned.jsonl", aligned)
     for v in aligned:
         s = " ".join(f"{k}={val}" for k, val in v.scores.items())
         why = f"  <- {'; '.join(v.reasons)}" if v.reasons else ""
+        if v.duplicate_of:
+            why += f"  [duplicate of {v.duplicate_of}]"
         print(f"{v.verse_id:<9} {v.decision:<13} {s}{why}")
     print("totals:", dict(Counter(v.decision for v in aligned)))
 
@@ -39,7 +51,9 @@ def cmd_align(args) -> None:
 def cmd_queue(args) -> None:
     from guru.review.queue import build_queue, save_queue
     aligned = [AlignedVerse.from_dict(d) for d in read_jsonl(INTERIM / "aligned.jsonl")]
-    n = save_queue(build_queue(aligned), INTERIM / "review_queue.jsonl")
+    dedup_path = INTERIM / "dedup.jsonl"
+    dedup_rows = list(read_jsonl(dedup_path)) if dedup_path.exists() else []
+    n = save_queue(build_queue(aligned, dedup_rows=dedup_rows), INTERIM / "review_queue.jsonl")
     print(f"{n} items need a person -> data/interim/review_queue.jsonl")
 
 

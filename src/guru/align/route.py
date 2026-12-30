@@ -10,6 +10,10 @@ Decision table (thresholds in configs/pipeline.toml [align]):
 
 Only "gold" verses feed stage 3. "conflict" goes to the human queue first,
 because one bad verse turns into dozens of confidently wrong Q&A pairs later.
+
+A verse that repeats another passage under a different ID (see dedup.py)
+keeps its decision and stays citable, but gets `duplicate_of`, and stage 3
+asks about the passage only once, under the keeper's ID.
 """
 from __future__ import annotations
 
@@ -25,7 +29,11 @@ def _verse_sort_key(vid: str):
     return (text, *map(int, nums))
 
 
-def align(records: list[VerseRecord], cfg: dict) -> list[AlignedVerse]:
+def align(records: list[VerseRecord], cfg: dict,
+          duplicate_of: dict[str, str] | None = None,
+          groups: dict[str, str] | None = None) -> list[AlignedVerse]:
+    """`duplicate_of` and `groups` come from dedup.find_duplicates (optional)."""
+    duplicate_of, groups = duplicate_of or {}, groups or {}
     embed = get_embedder(cfg.get("embedder", "lexical"))
     by_verse: dict[str, list[VerseRecord]] = defaultdict(list)
     for r in records:
@@ -36,7 +44,8 @@ def align(records: list[VerseRecord], cfg: dict) -> list[AlignedVerse]:
         recs = by_verse[vid]
         if len({r.source for r in recs}) < cfg.get("min_sources_for_gold", 2):
             out.append(AlignedVerse(vid, recs, {}, "single_source",
-                                    [f"only in {recs[0].source}"]))
+                                    [f"only in {recs[0].source}"],
+                                    duplicate_of.get(vid, ""), groups.get(vid, "")))
             continue
 
         s_scores, t_scores = [], []
@@ -63,5 +72,6 @@ def align(records: list[VerseRecord], cfg: dict) -> list[AlignedVerse]:
         else:
             decision = "review"
             reasons.append(f"borderline (sanskrit {s:.2f}, translation {t:.2f})")
-        out.append(AlignedVerse(vid, recs, scores, decision, reasons))
+        out.append(AlignedVerse(vid, recs, scores, decision, reasons,
+                                duplicate_of.get(vid, ""), groups.get(vid, "")))
     return out

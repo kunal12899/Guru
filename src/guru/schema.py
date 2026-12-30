@@ -47,6 +47,10 @@ class AlignedVerse:
     scores: dict[str, float]
     decision: str                      # "gold" | "conflict" | "review" | "single_source"
     reasons: list[str] = field(default_factory=list)
+    duplicate_of: str = ""             # verse ID this passage duplicates (align/dedup.py);
+                                       # still a valid citation, but stage 3 skips it
+    dup_group: str = ""                # verses sharing text share a group: keep a group
+                                       # on one side of any train/eval split
 
     @staticmethod
     def from_dict(d: dict) -> "AlignedVerse":
