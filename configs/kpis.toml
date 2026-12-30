@@ -1,0 +1,345 @@
+# KPIs for the Guru experiment, grouped by objective and pipeline stage.
+#
+# Read by src/guru/pm/ (scorecard + project-manager agent).
+#
+# Every target below is a PROPOSAL written by Claude when this file was created
+# (target_status = "proposed"). None of them is Kunal's number yet. When you
+# agree with one, change target_status to "approved"; when you change one,
+# edit `target` and set "approved". The PM agent only ever PROPOSES changes in
+# its report: it never edits this file.
+#
+# There is deliberately no `baseline` field: no KPI has been measured yet.
+# The scorecard takes the baseline from the first run that measures a KPI and
+# shows "unmeasured" until then. Add `baseline = <number>` only to pin one.
+#
+# Fields
+#   source      a key in the run's observations (see src/guru/pm/observe.py), or
+#   formula     "diff" (a - b) or "ratio" (a / b) over two `inputs` keys
+#   direction   "higher" or "lower" is better
+#   unit        rate (0..1) | score (0..100) | ratio | usd | tokens | count
+#               (decides how the gap to target is normalized when ranking gaps)
+#   priority    1 (nice to know) .. 3 (the experiment fails without it)
+#   owner       the stage, model role or person whose work moves this number
+#   needs       what has to exist before the KPI can be measured
+#   target      omit for KPIs that are tracked without a target
+
+[defaults]
+tolerance = 0.01            # a change smaller than this is noise, not progress or regression
+stall_runs = 3              # this many measured runs with no progress -> "rethink" proposal
+tighten_after_met_runs = 3  # target met this many runs in a row -> "tighten" proposal
+
+# ---------------------------------------------------------------- objectives
+
+[[objectives]]
+id = "O1"
+name = "Trustworthy gold data"
+why = "Every later number rests on the gold set. A wrong verse becomes dozens of confident wrong Q&A pairs."
+
+[[objectives]]
+id = "O2"
+name = "Shrink the human loop"
+why = "You start with a person checking everything and automate a step only when the numbers show it is safe."
+
+[[objectives]]
+id = "O3"
+name = "Grounded answers from the small team"
+why = "The small team must cite real, relevant verses and say 'no source' when there is none."
+
+[[objectives]]
+id = "O4"
+name = "Match the big model at a fraction of the cost"
+why = "The headline result: the score-versus-cost curve, small team against one big model."
+
+[[objectives]]
+id = "O5"
+name = "Know the domain, keep general skills"
+why = "Fine-tuning should add scripture knowledge without erasing what the base model already knew."
+
+# ------------------------------------------------ O1: stages 1-2, ingest + align
+
+[[kpis]]
+id = "gold_rate"
+objective = "O1"
+stage = "2 align"
+name = "Gold rate"
+source = "pipeline.gold_rate"
+direction = "higher"
+unit = "rate"
+priority = 2
+owner = "pipeline: ingest + align"
+needs = "stages 1-2 run on at least two sources"
+why = "Share of verses that two independent sources agree on. Low means noisy sources or thresholds set too strict, and less clean data for stage 3."
+target = 0.80
+target_status = "proposed"
+
+[[kpis]]
+id = "conflict_rate"
+objective = "O1"
+stage = "2 align"
+name = "Conflict rate"
+source = "pipeline.conflict_rate"
+direction = "lower"
+unit = "rate"
+priority = 2
+owner = "pipeline: ingest + align"
+needs = "stages 1-2 run on at least two sources"
+why = "Share of verses where sources disagree on the Sanskrit or the translation. Each one costs a human review, and a rising rate usually means a broken adapter."
+target = 0.05
+target_status = "proposed"
+
+[[kpis]]
+id = "single_source_rate"
+objective = "O1"
+stage = "1 ingest"
+name = "Single-source rate"
+source = "pipeline.single_source_rate"
+direction = "lower"
+unit = "rate"
+priority = 1
+owner = "pipeline: ingest (add sources)"
+needs = "stages 1-2 run"
+why = "Verses only one source has cannot be cross-checked. This falls only by adding sources."
+target = 0.10
+target_status = "proposed"
+
+# ------------------------------------------------ O2: stages 3-5, generate, verify, review
+
+[[kpis]]
+id = "verify_pass_rate"
+objective = "O2"
+stage = "4 verify"
+name = "Verifier pass rate"
+source = "verify.pass_rate"
+direction = "higher"
+unit = "rate"
+priority = 2
+owner = "generator + judge models"
+needs = "stage 3 Q&A and stage 4 judge, with real model ids"
+why = "Share of generated Q&A pairs that pass the citation check and the judge. Low means generation is wasting tokens on pairs we throw away."
+target = 0.85
+target_status = "proposed"
+
+[[kpis]]
+id = "review_queue_share"
+objective = "O2"
+stage = "5 review"
+name = "Human queue share"
+source = "review.queue_share"
+direction = "lower"
+unit = "rate"
+priority = 3
+owner = "human reviewer (Kunal) + pipeline"
+needs = "stage 5 queue built"
+why = "Items needing a person, as a share of verses. When it keeps falling, that is the evidence a step can be automated."
+target = 0.10
+target_status = "proposed"
+
+[[kpis]]
+id = "review_queue_size"
+objective = "O2"
+stage = "5 review"
+name = "Human queue size"
+source = "review.queue_size"
+direction = "lower"
+unit = "count"
+priority = 1
+owner = "human reviewer (Kunal)"
+needs = "stage 5 queue built"
+why = "The absolute amount of review work this round. It grows with the corpus, so it is tracked without a target; the share above carries the target."
+
+# ------------------------------------------------ O3: eval, the small team (the candidate)
+
+[[kpis]]
+id = "accuracy"
+objective = "O3"
+stage = "eval"
+name = "Accuracy"
+source = "eval.candidate.accuracy"
+direction = "higher"
+unit = "rate"
+priority = 3
+owner = "whole small team"
+needs = "an eval run with the small team as candidate"
+why = "Right answer with a gold citation, or a correct 'no source'. The main quality score."
+target = 0.80
+target_status = "proposed"
+
+[[kpis]]
+id = "citation_accuracy"
+objective = "O3"
+stage = "eval"
+name = "Citation accuracy"
+source = "eval.candidate.citation_accuracy"
+direction = "higher"
+unit = "rate"
+priority = 2
+owner = "citation_finder adapter"
+needs = "an eval run with the small team as candidate"
+why = "Of the verses it cites, how many are the right ones. Low means it cites real but irrelevant verses."
+target = 0.90
+target_status = "proposed"
+
+[[kpis]]
+id = "citation_recall"
+objective = "O3"
+stage = "eval"
+name = "Citation recall"
+source = "eval.candidate.citation_recall"
+direction = "higher"
+unit = "rate"
+priority = 1
+owner = "citation_finder adapter + retrieval"
+needs = "an eval run with the small team as candidate"
+why = "Of the gold verses, how many it cites. Low on multi-verse questions means it stops at the first match."
+target = 0.80
+target_status = "proposed"
+
+[[kpis]]
+id = "fabrication_rate"
+objective = "O3"
+stage = "eval"
+name = "Fabrication rate"
+source = "eval.candidate.fabrication_rate"
+direction = "lower"
+unit = "rate"
+priority = 3
+owner = "answerer adapter (RLVR reward)"
+needs = "an eval run with the small team as candidate"
+why = "Share of answers citing a verse that does not exist. The one failure that destroys trust, which is why the reward punishes it hardest."
+target = 0.01
+target_status = "proposed"
+
+[[kpis]]
+id = "faithfulness"
+objective = "O3"
+stage = "eval"
+name = "Faithfulness"
+source = "eval.candidate.faithfulness"
+direction = "higher"
+unit = "rate"
+priority = 2
+owner = "answerer + verifier adapters"
+needs = "an eval run with a judge model configured"
+why = "Mean judge support: does the cited verse actually say what the answer claims."
+target = 0.85
+target_status = "proposed"
+
+[[kpis]]
+id = "abstention_f1"
+objective = "O3"
+stage = "eval"
+name = "Abstention F1"
+source = "eval.candidate.abstention_f1"
+direction = "higher"
+unit = "rate"
+priority = 2
+owner = "verifier adapter"
+needs = "an eval run whose questions include unanswerable ones"
+why = "Says 'no source' on unanswerable questions and only there. Without it, citing anything beats admitting there is no source."
+target = 0.80
+target_status = "proposed"
+
+# ------------------------------------------------ O4: small team vs big model (the headline)
+
+[[kpis]]
+id = "accuracy_gap"
+objective = "O4"
+stage = "eval"
+name = "Accuracy gap to big model"
+formula = "diff"
+inputs = ["eval.baseline.accuracy", "eval.candidate.accuracy"]
+direction = "lower"
+unit = "rate"
+priority = 3
+owner = "whole small team"
+needs = "one eval run with both the small team and the big model, same questions"
+why = "Big model accuracy minus small team accuracy, on the same questions and retrieved context. Negative means the small team wins."
+target = 0.05
+target_status = "proposed"
+
+[[kpis]]
+id = "cost_ratio"
+objective = "O4"
+stage = "eval"
+name = "Cost per correct, small / big"
+formula = "ratio"
+inputs = ["eval.candidate.cost_per_correct", "eval.baseline.cost_per_correct"]
+direction = "lower"
+unit = "ratio"
+priority = 3
+owner = "whole small team + serving"
+needs = "one eval run with both systems and real costs"
+why = "What a correct answer costs the small team as a fraction of the big model's. 0.20 means five times cheaper per correct answer."
+target = 0.20
+target_status = "proposed"
+
+[[kpis]]
+id = "cost_per_correct"
+objective = "O4"
+stage = "eval"
+name = "Small team cost per correct"
+source = "eval.candidate.cost_per_correct"
+direction = "lower"
+unit = "usd"
+priority = 1
+owner = "serving + context engineering"
+needs = "an eval run with real costs"
+why = "Absolute dollars per correct answer. Tracked without a target: the ratio above carries the target, this shows whether savings come from us or from price changes."
+
+[[kpis]]
+id = "tokens_per_correct"
+objective = "O4"
+stage = "eval"
+name = "Small team tokens per correct"
+source = "eval.candidate.tokens_per_correct"
+direction = "lower"
+unit = "tokens"
+priority = 2
+owner = "retrieval + context engineering (KV cache)"
+needs = "an eval run"
+why = "Provider-independent efficiency. This is where shorter contexts and cache reuse show up, whatever the price per token."
+
+# ------------------------------------------------ O5: domain knowledge and forgetting
+
+[[kpis]]
+id = "itihasa_chrf"
+objective = "O5"
+stage = "eval"
+name = "Itihasa translation chrF"
+source = "bench.itihasa.chrf"
+direction = "higher"
+unit = "score"
+priority = 1
+owner = "answerer adapter"
+needs = "Itihasa loader wired; until then record with --set bench.itihasa.chrf=<score>"
+why = "Sanskrit to English translation quality. No target until the first measurement shows what is realistic."
+target_after_baseline = true
+
+[[kpis]]
+id = "canoncite_accuracy"
+objective = "O5"
+stage = "eval"
+name = "CanonCite accuracy"
+source = "bench.canoncite.accuracy"
+direction = "higher"
+unit = "rate"
+priority = 2
+owner = "citation_finder + verifier adapters"
+needs = "CanonCite loader wired; until then record with --set bench.canoncite.accuracy=<score>"
+why = "An outside citation benchmark, so we are not only grading ourselves on our own gold set."
+target_after_baseline = true
+
+[[kpis]]
+id = "mmlu_drop"
+objective = "O5"
+stage = "eval"
+name = "MMLU drop after fine-tuning"
+source = "bench.mmlu.drop"
+direction = "lower"
+unit = "rate"
+priority = 2
+owner = "training recipe (LoRA rank, mix)"
+needs = "MMLU subset on the base model and the fine-tuned model; record with --set bench.mmlu.drop=<base minus tuned>"
+why = "Base model score minus fine-tuned score. Catches the adapters erasing general skill."
+target = 0.02
+target_status = "proposed"
