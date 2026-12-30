@@ -17,6 +17,7 @@ python -m guru ingest      # stage 1  -> data/interim/verses.jsonl
 python -m guru align       # stage 2  -> data/interim/aligned.jsonl
 python -m guru queue       # stage 5  -> data/interim/review_queue.jsonl
 python -m guru demo-eval   # harness  -> runs/<id>/report.md
+python -m guru tokcost     # Sanskrit token cost per base tokenizer (docs/tokenizer_cost.md)
 pytest -q
 ```
 

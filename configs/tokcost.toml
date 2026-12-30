@@ -1,0 +1,66 @@
+# Candidate base tokenizers for the Sanskrit token cost check
+# (python -m guru tokcost). Only tokenizer files are read, never weights.
+#
+# For each candidate the runner uses `local` if that file exists, otherwise
+# `hf` when you pass --online. Local files live in data/raw/tokenizers/
+# (gitignored); scripts/fetch_tokenizers.py fills it from the official PyPI
+# packages that bundle them, for machines where Hugging Face is unreachable.
+
+[run]
+sample = "data/fixtures/tokcost_sample.jsonl"
+gita_a = "data/fixtures/gita_sample_a.json"
+gita_b = "data/fixtures/gita_sample_b.json"
+context = 8192
+
+[[candidates]]
+name = "Qwen3-8B"
+hf = "Qwen/Qwen3-8B"
+local = "tiktoken:data/raw/tokenizers/qwen.tiktoken#qwen"
+note = "Qwen BPE vocabulary (151,643 tokens) from Alibaba's dashscope 1.20.14 package. Qwen2, 2.5 and 3 keep this base vocabulary; not byte-checked against Qwen3-8B's tokenizer.json in this run."
+
+[[candidates]]
+name = "Llama-3.1-8B"
+hf = "meta-llama/Llama-3.1-8B"
+local = "tiktoken:data/raw/tokenizers/llama3.tiktoken#llama3"
+note = "Llama 3 tokenizer from Meta's llama-models 0.3.0 package. DeepSeek-R1-Distill-Llama-8B uses the same tokenizer."
+
+[[candidates]]
+name = "Ministral-8B"
+hf = "mistralai/Ministral-8B-Instruct-2410"
+local = "tekken:data/raw/tokenizers/tekken_240911.json"
+note = "Tekken tokenizer (tekken_240911) from Mistral's mistral-common 1.13.1 package; also used by Mistral NeMo 12B."
+
+[[candidates]]
+name = "Mistral-7B-v0.3 (old 32k reference)"
+hf = "mistralai/Mistral-7B-v0.3"
+local = "spm:data/raw/tokenizers/mistral_v3.model"
+note = "SentencePiece v3 tokenizer from mistral-common 1.13.1. Shown as a small-vocabulary reference."
+
+[[candidates]]
+name = "Llama-4 (reference, not 8B)"
+hf = "meta-llama/Llama-4-Scout-17B-16E"
+local = "tiktoken:data/raw/tokenizers/llama4.tiktoken#o200k"
+note = "Llama 4 tokenizer from llama-models 0.3.0. Not an 8B model; shown because its 200k multilingual vocabulary is where newer tokenizers are heading."
+
+[[candidates]]
+name = "Gemma-2-9B"
+hf = "google/gemma-2-9b"
+note = "256k SentencePiece vocabulary, likely strong on Devanagari. Gated on Hugging Face."
+
+[[candidates]]
+name = "Granite-3.3-8B"
+hf = "ibm-granite/granite-3.3-8b-base"
+
+[[candidates]]
+name = "OLMo-2-7B"
+hf = "allenai/OLMo-2-1124-7B"
+
+[[candidates]]
+name = "Aya-Expanse-8B"
+hf = "CohereLabs/aya-expanse-8b"
+note = "Multilingual 256k vocabulary. Gated on Hugging Face."
+
+[[candidates]]
+name = "Sarvam-1 (2B, Indic reference)"
+hf = "sarvamai/sarvam-1"
+note = "Indic-trained tokenizer; a reference for what an India-focused vocabulary costs."

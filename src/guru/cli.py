@@ -4,6 +4,7 @@
   python -m guru align       stage 2                           -> data/interim/aligned.jsonl
   python -m guru queue       stage 5 queue from align results  -> data/interim/review_queue.jsonl
   python -m guru demo-eval   harness on the fixture gold set with two offline systems
+  python -m guru tokcost     Sanskrit token cost per candidate tokenizer -> runs/tokcost/
 """
 from __future__ import annotations
 
@@ -61,6 +62,51 @@ def cmd_demo_eval(args) -> None:
     print((run_dir / "report.md").read_text())
 
 
+def cmd_tokcost(args) -> None:
+    import json
+
+    from guru.eval import tokcost, tokload
+
+    cfg = config.load("tokcost")
+    run = cfg["run"]
+    verses = tokcost.load_sample_jsonl(config.ROOT / run["sample"])
+    verses += tokcost.load_gita_fixtures(config.ROOT / run["gita_a"], config.ROOT / run["gita_b"])
+    reports, skipped = [], []
+    for c in cfg["candidates"]:
+        if args.only and c["name"] not in args.only:
+            continue
+        spec, where = None, ""
+        local = c.get("local", "")
+        if local:
+            kind, _, rest = local.partition(":")
+            path = config.ROOT / rest.split("#")[0]
+            if path.exists():
+                spec, where = f"{kind}:{path}{'#' + rest.split('#')[1] if '#' in rest else ''}", "local"
+        if spec is None and args.online and c.get("hf"):
+            spec, where = f"hf:{c['hf']}", "hf"
+        if spec is None:
+            why = ("no local file and --online not set" if c.get("hf")
+                   else "no tokenizer source configured")
+            skipped.append((c["name"], f"{why} ({c.get('hf', '')})"))
+            continue
+        try:
+            lo = tokload.load(spec)
+        except Exception as e:  # gated repo, no network, missing extra
+            skipped.append((c["name"], f"could not load {spec}: {type(e).__name__}"))
+            continue
+        note = c.get("note", "") if where == "local" else f"Hugging Face {c['hf']}."
+        reports.append(tokcost.measure(c["name"], lo.encoder, verses, lo.vocab, note))
+        print(f"measured {c['name']} ({where})")
+    md = tokcost.render_markdown(reports, verses, skipped, run.get("context", 8192))
+    out = config.ROOT / "runs" / "tokcost"
+    out.mkdir(parents=True, exist_ok=True)
+    (out / "report.md").write_text(md, encoding="utf-8")
+    (out / "report.json").write_text(json.dumps([r.to_dict() for r in reports], indent=2,
+                                                ensure_ascii=False), encoding="utf-8")
+    print(md)
+    print(f"-> {out / 'report.md'}")
+
+
 def main(argv=None) -> None:
     config.load_dotenv()
     p = argparse.ArgumentParser(prog="guru")
@@ -71,6 +117,11 @@ def main(argv=None) -> None:
     sub.add_parser("align").set_defaults(fn=cmd_align)
     sub.add_parser("queue").set_defaults(fn=cmd_queue)
     sub.add_parser("demo-eval").set_defaults(fn=cmd_demo_eval)
+    s = sub.add_parser("tokcost", help="Sanskrit token cost per candidate tokenizer")
+    s.add_argument("--online", action="store_true",
+                   help="load candidates without a local file from Hugging Face")
+    s.add_argument("--only", nargs="*", help="candidate names to run")
+    s.set_defaults(fn=cmd_tokcost)
     args = p.parse_args(argv)
     args.fn(args)
 
